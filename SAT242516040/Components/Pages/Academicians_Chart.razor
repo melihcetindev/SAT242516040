@@ -1,0 +1,107 @@
+﻿@page "/charts/academicians"
+
+@attribute [Authorize]
+
+<h1 class="text-success">
+    @($"{_localizer["Academician"]} - {_localizer["Chart"]}")
+</h1>
+
+@* Tek seri olduğu için genellikle Bar ve Pie (Pasta) grafikler daha şık durur *@
+<div class="row g-5 row-cols-2">
+    <div class="col">
+        <canvas id="myLineChart"></canvas>
+    </div>
+
+    <div class="col">
+        <canvas id="myBarChart"></canvas>
+    </div>
+
+    <div class="col">
+        <canvas id="myAreaChart"></canvas>
+    </div>
+
+    <div class="col">
+        <canvas id="myHorizontalBarChart"></canvas>
+    </div>
+</div>
+
+@using Microsoft.AspNetCore.Authorization
+@using MyEnums
+@using Extensions
+@using MyHelpers
+@using Providers
+
+@inject IMyDbModel_Provider _myDbModel_Provider
+@inject IJSRuntime JS
+@rendermode InteractiveServer
+
+@code {
+    // Sadece "Kişi Sayısı"nı göstereceğimiz için seri sayısı 1
+    int _count_Series = 1;
+
+    string _spName_Chart = "Sp_Academicians_Chart";
+
+    // Lejant etiketi
+    string[] _seriesLabels = { "Kişi Sayısı" };
+
+    private async Task<(string[] labels, IEnumerable<ChartSeries> seriesList)> GetSeriesList(int _seriesCount = 1)
+    {
+        var results = await _myDbModel_Provider.GetItems<Model>(_spName_Chart);
+
+        // X Ekseni: Artık Hoca İsimleri değil, Unvanlar var (Prof., Doç. vb.)
+        var labels = results.Select(s => s.GroupName ?? "Bilinmeyen").ToArray();
+
+        var colors = Helpers_Color.GetColors(_seriesCount).ToList();
+
+        var seriesList = new List<ChartSeries>();
+
+        for (int i = 0; i < _count_Series; i++)
+        {
+            seriesList.Add(new ChartSeries
+            {
+                Label = _seriesLabels.Length > i ? _seriesLabels[i] : $"Seri {i + 1}",
+
+                // Tek bir count değerimiz var
+                Data = results.Select(s => Convert.ToDouble(s.Counts[i])).ToArray(),
+
+                BackgroundColor = colors[i].bg,
+                BorderColor = colors[i].border,
+            });
+        }
+
+        return (labels, seriesList);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            var (labels, seriesList) = await GetSeriesList(_count_Series);
+
+            // Tek seri olduğu için AreaChart (Dolu Çizgi) ve BarChart çok net gözükecektir.
+            await JS.InvokeVoidAsync("drawLineChart", "myLineChart", labels, seriesList.ToArray(), true, true, false);
+            await JS.InvokeVoidAsync("drawLineChart", "myAreaChart", labels, seriesList.ToArray(), true, true, true);
+            await JS.InvokeVoidAsync("drawBarChart", "myBarChart", labels, seriesList.ToArray(), true, true);
+            await JS.InvokeVoidAsync("drawBarChart", "myHorizontalBarChart", labels, seriesList.ToArray(), true, true, 'y');
+        }
+    }
+
+    public class ChartSeries
+    {
+        public string Label { get; set; }
+        public double[] Data { get; set; }
+        public string BackgroundColor { get; set; }
+        public string BorderColor { get; set; }
+    }
+
+    class Model
+    {
+        // SQL: select GroupName, TotalCount ...
+
+        public string GroupName { get; set; } // Unvan (Örn: Prof. Dr.)
+        public int TotalCount { get; set; }   // O unvandaki kişi sayısı
+
+        // Generic yapı bozulmasın diye yine dizi olarak dönüyoruz
+        public int[] Counts => [TotalCount];
+    }
+}
