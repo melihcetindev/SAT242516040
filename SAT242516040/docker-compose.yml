@@ -6,7 +6,7 @@ services:
     image: sat242516040:latest
     container_name: sat242516040
     ports:
-      - "8089:8080"
+      - "8090:8080"
     environment:
       - ASPNETCORE_ENVIRONMENT=Production
       - ConnectionStrings__DefaultConnection=Server=host.docker.internal,1445;Database=SAT242516040;User Id=sa;Password=Oo_454545;TrustServerCertificate=True;Encrypt=True;
